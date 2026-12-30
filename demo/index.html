@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Mug Shop</title>
+<style>
+	body { font: 16px/1.5 system-ui, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 20px; background: #fbf7f0; color: #33261b; }
+	.mugs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+	article, form, #cart { background: #fff; border: 1px solid #eadfce; border-radius: 14px; padding: 16px; }
+	article div { font-size: 48px; text-align: center; }
+	h2 { font-size: 17px; margin: 4px 0; }
+	button { font: inherit; border: 0; border-radius: 8px; padding: 8px 14px; background: #a4552a; color: #fff; cursor: pointer; }
+	input, select { font: inherit; padding: 7px; border: 1px solid #cdbda6; border-radius: 8px; }
+	form, #cart { margin-top: 16px; display: grid; gap: 10px; }
+</style>
+</head>
+<body>
+	<h1>Mug Shop</h1>
+	<div class="mugs" id="mugs"></div>
+	<section id="cart"><strong>Total: <span data-testid="total">$0.00</span></strong></section>
+	<form id="coupon">
+		<label>Coupon <input name="coupon" placeholder="Code"></label>
+		<label>Member password <input name="password" type="password"></label>
+		<label><input name="gift" type="checkbox"> Gift wrap</label>
+		<label>Shipping <select name="shipping"><option value="slow">Slow boat</option><option value="fast">Fast bike</option></select></label>
+		<input type="hidden" name="csrf" value="csrf-value-12345">
+		<button>Apply coupon</button>
+	</form>
+	<p id="message" role="status"></p>
+	<script>
+		let total = 0;
+		const show = () => (document.querySelector('[data-testid=total]').textContent = '$' + total.toFixed(2));
+		fetch('/api/mugs').then(r => r.json()).then(({ mugs }) => {
+			for (const mug of mugs) {
+				const card = document.createElement('article');
+				card.innerHTML = `<div>${mug.icon}</div><h2>${mug.name}</h2><p>$${mug.price}</p><button>Add ${mug.name}</button>`;
+				card.querySelector('button').onclick = () => { total += mug.price; show(); };
+				document.getElementById('mugs').append(card);
+			}
+		});
+		document.getElementById('coupon').onsubmit = async e => {
+			e.preventDefault();
+			const code = e.target.coupon.value;
+			const { discount } = await (await fetch('/api/coupon?code=' + encodeURIComponent(code))).json();
+			/* the bug */
+			total -= discount.amount;
+			/* end */
+			show();
+			document.getElementById('message').textContent = 'Coupon applied';
+		};
+	</script>
+</body>
+</html>

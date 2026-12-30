@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Rewind: bug to failing test",
+  "short_name": "Rewind",
+  "version": "0.1.0",
+  "description": "A bug just happened? Get a replay of the last two minutes and a Playwright test that fails because of it. All on your computer.",
+  "minimum_chrome_version": "116",
+  "permissions": ["scripting", "activeTab"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "incognito": "not_allowed",
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html", "default_title": "Rewind" },
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "commands": {
+    "save": { "suggested_key": { "default": "Alt+Shift+R" }, "description": "Save the last two minutes of this tab" }
+  }
+}

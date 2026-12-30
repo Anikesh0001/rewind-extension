@@ -1,0 +1,28 @@
+{
+  "name": "rewind-extension",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chrome extension that turns the last two minutes of a tab into a replay and a failing Playwright test",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/unit/*.test.ts",
+    "test:e2e": "node build.mjs --test && playwright test -c tests/e2e",
+    "demo": "node demo/server.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@rrweb/record": "^2.4.2",
+    "@rrweb/types": "^2.4.2",
+    "@types/chrome": "^0.3.10",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "rrweb-player": "^2.4.2",
+    "typescript": "^7.1.2"
+  }
+}
