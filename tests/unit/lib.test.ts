@@ -3,7 +3,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
 import { format } from '../../src/lib/format.ts';
 import { generateTest, locatorCode } from '../../src/lib/playwright.ts';
-import { REDACTED, isSecretName, redactBody, redactText, redactUrl } from '../../src/lib/redact.ts';
+import { REDACTED, isSecretName, redactAttribute, redactBody, redactText, redactUrl } from '../../src/lib/redact.ts';
 import { bugReport } from '../../src/lib/report.ts';
 import { createWarp, findSparks, mouseToUnit } from '../../src/lib/scrub.ts';
 import { mergeSteps } from '../../src/lib/steps.ts';
@@ -183,4 +183,21 @@ test('a spark for each problem, and a test for the one that is chosen', () => {
 	assert.match(generateTest(cutAt(rec, 3000), { mockApi: true }), /test\('GET \/api gives 503'/);
 	assert.match(generateTest(rec, { mockApi: true }), /test\('first'/);
 	assert.equal(cutAt(rec, 1000).dom.length, 2);
+});
+
+test('takes secrets out of attributes, and leaves the rest as it was', () => {
+	assert.equal(redactAttribute('meta', 'content', 'abc', { name: 'csrf-token' }), REDACTED);
+	assert.equal(redactAttribute('meta', 'content', 'v2:abc', { name: 'fetch-nonce' }), REDACTED);
+	assert.equal(redactAttribute('meta', 'content', 'A shop', { name: 'description' }), 'A shop');
+	assert.equal(redactAttribute('link', 'data-session-id', 'abc'), REDACTED);
+	assert.equal(redactAttribute('link', 'href', 'wss://a.test/ws?session=abc--def&x=1'), 'wss://a.test/ws?session=redacted&x=1');
+	assert.equal(redactAttribute('a', 'href', '/reset?user=1&token=abc#top'), '/reset?user=1&token=redacted#top');
+	assert.equal(redactAttribute('img', 'srcset', '/a.png?sig=abc 1x, /b.png?sig=def 2x'), '/a.png?sig=redacted 1x, /b.png?sig=redacted 2x');
+	assert.equal(redactAttribute('div', 'data-props', '{"apiKey":"abc","n":1}'), `{"apiKey":"${REDACTED}","n":1}`);
+	for (const same of ['/a?b=c&d', 'https://A.test/x y?q=1', '{ not json', '']) assert.equal(redactAttribute('a', 'href', same), same);
+});
+
+test('a click with a place', () => {
+	const steps: Step[] = [{ kind: 'click', t: 1, target: { by: 'css', value: '#page' }, at: { x: 12, y: 340 } }];
+	assert.match(generateTest(recording({ steps }), { mockApi: true }), /locator\('#page'\)\.click\(\{ position: \{ x: 12, y: 340 \} \}\);/);
 });

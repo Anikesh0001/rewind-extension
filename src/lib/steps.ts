@@ -31,7 +31,7 @@ export function describeStep(step: Step): string {
 			if (step.how === 'already-open') return `Start on ${step.url}`;
 			return step.how === 'reload' ? `Reload ${step.url}` : `Open ${step.url}`;
 		case 'click':
-			return `Click ${describeTarget(step.target)}`;
+			return `Click ${describeTarget(step.target)}${step.at ? ` at ${step.at.x}, ${step.at.y}` : ''}`;
 		case 'check':
 			return `Check ${describeTarget(step.target)}`;
 		case 'uncheck':

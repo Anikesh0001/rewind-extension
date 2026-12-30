@@ -135,6 +135,12 @@ test('a bug becomes a test that fails, and passes when the bug is fixed', async 
 
 test('no secret is stored', async ({ context, id, demo }) => {
 	const page = await context.newPage();
+	// As GitHub has them: codes in the head of the page, and in addresses
+	await page.route(demo.url, async route => {
+		const html = await (await route.fetch()).text();
+		const head = '<meta name="html-safe-nonce" content="in-meta-111"><link rel="x-socket" href="wss://shop.test/ws?session=in-link-222" data-session-id="in-data-333">';
+		await route.fulfill({ contentType: 'text/html', body: html.replace('</title>', '</title>' + head) });
+	});
 	await page.goto(demo.url);
 	const popup = await turnOn(context, id, page);
 	await page.bringToFront();
@@ -144,11 +150,19 @@ test('no secret is stored', async ({ context, id, demo }) => {
 	await page.getByLabel('Member password').evaluate((el: HTMLInputElement) => (el.type = 'text'));
 	await page.getByLabel('Member password').pressSequentially('-more');
 	await page.evaluate(() => console.log('login', { password: 'in-console-1' }, 'Bearer abcdef123456'));
+	await page.evaluate(() => {
+		const link = document.body.appendChild(document.createElement('a'));
+		link.href = '/invite?token=added-444';
+		link.textContent = 'invite ghp_abcdefghijklmnop5555';
+		document.querySelector('meta[name=html-safe-nonce]')!.setAttribute('content', 'changed-666');
+		setTimeout(() => (link.href = '/invite?token=changed-777'), 50);
+	});
+	await page.waitForTimeout(200);
 	await page.goto(demo.url + '?token=in-url-123');
 	const viewer = await save(context, popup);
 	const text = JSON.stringify(await stored(viewer));
 	expect(text).toContain('SUMMER');
-	for (const secret of ['hunter2', '-more', 'csrf-value-12345', 'server-secret-98765', 'in-console-1', 'abcdef123456', 'in-url-123'])
+	for (const secret of ['hunter2', '-more', 'csrf-value-12345', 'server-secret-98765', 'in-console-1', 'abcdef123456', 'in-url-123', 'in-meta-111', 'in-link-222', 'in-data-333', 'added-444', 'mnop5555', 'changed-666', 'changed-777'])
 		expect(text.includes(secret), secret).toBe(false);
 });
 
@@ -308,4 +322,59 @@ test('the past is the same as a page that is built from nothing', async ({ page 
 		expect(result.snapshots, 'more than one part').toBeGreaterThan(1);
 		expect(result.wrong, `seed ${seed}, ${result.events} events`).toEqual([]);
 	}
+});
+
+test('names are the ones Playwright gives', async ({ page }) => {
+	const { outputFiles } = await build({ entryPoints: [path.join(root, 'tests/e2e/locate.page.ts')], bundle: true, write: false, format: 'iife', target: 'chrome130' });
+	await page.setContent(`<style>.after::after { content: "!" } .up { text-transform: uppercase } .no { display: none } .twin::before { content: attr(data-text); visibility: hidden; display: block; height: 0 }</style>
+		<button><svg aria-hidden="true"><path d="M0 0h9v9z"/></svg><span>Text</span></button>
+		<button><svg><path d="M0 0h9v9z"/></svg>Pen</button>
+		<button title="Undo"><svg aria-hidden="true"><path d="M0 0h9v9z"/></svg></button>
+		<button title="Other title">Save</button>
+		<button><b>Two</b><div>lines</div></button>
+		<button><img alt="Logo" src="data:,"> home</button>
+		<button><span aria-hidden="true">x</span> Close</button>
+		<button><span class="no">hidden</span>Shown</button>
+		<button class="after">Added</button>
+		<button class="up">Upper</button>
+		<button><svg><title>Star</title></svg>it</button>
+		<button><span aria-label="Named">inner</span></button>
+		<button>Same</button><button><i>Same</i></button>
+		<button aria-labelledby="tip"><svg aria-hidden="true"></svg></button><span id="tip" class="no">Search all</span>
+		<button><span class="twin" data-text="Code">Code</span></button>
+		<button>Unsure</button><button>Unsure<span aria-label="">.</span></button>
+		<a href="#1"><svg aria-hidden="true"></svg> Docs</a>
+		<div id="area" style="width:300px;height:200px"><p>One</p><p>Two <b>bold</b></p></div>`);
+	await page.addScriptTag({ content: outputFiles[0].text });
+	const controls = await page.locator('button, a').all();
+	const named: string[] = [];
+	for (const control of controls) {
+		const found = await control.evaluate(el => (window as any).locate(el));
+		if (found.by !== 'role') continue;
+		named.push(found.value);
+		const same = page.getByRole(found.role, { name: found.value, exact: true }).nth(found.nth ?? 0);
+		expect(await same.evaluate((el, other) => el === other, await control.elementHandle()), found.value).toBe(true);
+	}
+	expect(named).toEqual(['Text', 'Pen', 'Undo', 'Save', 'Two lines', 'Logo home', 'Close', 'Shown', 'Upper', 'Same', 'Same', 'Search all', 'Code', 'Docs']);
+});
+
+test('a click on an empty place is made at the same place', async ({ context, id, demo }) => {
+	const page = await context.newPage();
+	const url = demo.url + 'board';
+	const board = '<!doctype html><title>Board</title><div id="board" style="width:600px;height:400px;background:#eee;border:3px solid"><a href="#wrong" style="position:absolute;left:200px;top:120px;width:220px;height:200px">In the middle</a></div>';
+	await context.route(url, route => route.fulfill({ contentType: 'text/html', body: board }));
+	await page.goto(url);
+	const popup = await turnOn(context, id, page);
+	await page.bringToFront();
+	await page.reload();
+	await page.waitForTimeout(300);
+	const box = (await page.locator('#board').boundingBox())!;
+	await page.mouse.click(box.x + 33, box.y + 43);
+	await page.waitForTimeout(200);
+	const viewer = await save(context, popup);
+	expect(await viewer.locator('#code').textContent()).toContain(`page.locator('#board').click({ position: { x: 30, y: 40 } });`);
+	await page.bringToFront();
+	const landed = page.evaluate(() => new Promise(done => addEventListener('click', e => done([e.clientX, e.clientY]), { once: true })));
+	await page.locator('#board').click({ position: { x: 30, y: 40 } });
+	expect(await landed).toEqual([box.x + 33, box.y + 43]);
 });

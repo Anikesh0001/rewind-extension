@@ -4,7 +4,7 @@ export const REDACTED = '[redacted]';
 const ANYWHERE =
 	/password|passwd|passcode|passphrase|secret|token|apikey|credential|sessionid|privatekey|cardnum|cardno|socialsecurity|onetimecode|signature/;
 /** Secret only as a whole word, as "compass" and "author" are not */
-const WORDS = new Set(['pass', 'pwd', 'sid', 'jwt', 'auth', 'authorization', 'cvv', 'cvc', 'csc', 'pan', 'ssn', 'otp', 'pin', 'sig', 'csrf', 'xsrf']);
+const WORDS = new Set(['pass', 'pwd', 'sid', 'jwt', 'auth', 'authorization', 'cvv', 'cvc', 'csc', 'pan', 'ssn', 'otp', 'pin', 'sig', 'csrf', 'xsrf', 'nonce', 'session', 'sess']);
 
 /** A field, key or parameter whose value must not be kept */
 export function isSecretName(name: string): boolean {
@@ -69,4 +69,18 @@ export function redactBody(body: string): string {
 	};
 	const clean = walk(data);
 	return changed ? JSON.stringify(clean) : body;
+}
+
+/** A parameter in an address, wherever the address is: also a relative one, or one of several in a srcset */
+const PARAMETER = /([?&#;])([\w.~%[\]-]+)=([^&#\s"'<>,]+)/g;
+
+/** The value of an attribute of an element, without secrets. It stays as it was when there are none */
+export function redactAttribute(tag: string, name: string, value: string, attributes: Record<string, unknown> = {}): string {
+	if (!value) return value;
+	if (isSecretName(name)) return REDACTED;
+	// <meta name="csrf-token" content="...">
+	const about = name === 'content' && tag === 'meta' ? attributes.name ?? attributes.property : name === 'value' ? attributes.name : undefined;
+	if (typeof about === 'string' && isSecretName(about)) return REDACTED;
+	if (/^\s*[[{]/.test(value)) return redactBody(value);
+	return redactText(value.replace(PARAMETER, (all, before, key, secret) => (isSecretName(key) && secret ? `${before}${key}=redacted` : all)));
 }

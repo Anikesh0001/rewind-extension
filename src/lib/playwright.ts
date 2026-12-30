@@ -131,7 +131,7 @@ export function generateTest(rec: Recording, options: { mockApi: boolean }): str
 		const target = locatorCode(step.target);
 		switch (step.kind) {
 			case 'click':
-				out.push(`\tawait ${target}.click();`);
+				out.push(`\tawait ${target}.click(${step.at ? `{ position: { x: ${step.at.x}, y: ${step.at.y} } }` : ''});`);
 				break;
 			case 'check':
 			case 'uncheck':

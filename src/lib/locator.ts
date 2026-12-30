@@ -18,13 +18,56 @@ function roleOf(el: Element): string | undefined {
 	if (el instanceof HTMLSelectElement) return el.multiple || el.size > 1 ? 'listbox' : 'combobox';
 }
 
-/** The text of an element, or nothing when its accessible name could be a different one */
-function plainText(el: Element): string {
-	if (el.querySelector('[aria-hidden], [aria-label], [aria-labelledby], [title], img, svg, input, select, textarea, style, script')) return '';
-	const text = clean(el.textContent);
-	// Without a space between blocks the text is not the name a browser computes
-	const seen = el instanceof HTMLElement ? clean(el.innerText) : text;
-	return text.length <= 80 && seen.toLowerCase() === text.toLowerCase() ? text : '';
+/** Text that CSS adds is a part of the name, and icon fonts work that way */
+const hasAddedText = (el: Element) =>
+	['::before', '::after'].some(part => {
+		const style = getComputedStyle(el, part);
+		return /["'][^"']/.test(style.content) && style.display !== 'none' && style.visibility === 'visible';
+	});
+
+/**
+ * The name that a browser and Playwright give to an element for what is in it. Icons have no part in it.
+ * Nothing when it could be a different one.
+ */
+function contentName(el: Element): string | undefined {
+	if (hasAddedText(el)) return;
+	let name = '';
+	for (const child of el.childNodes) {
+		if (child instanceof Text) name += child.data;
+		if (!(child instanceof Element)) continue;
+		if (child.getAttribute('aria-hidden') === 'true' || !isVisible(child)) continue;
+		if (child.matches('[aria-label], [aria-labelledby], [title], [role], input, select, textarea, style, script, iframe, object, slot') || child.shadowRoot) return;
+		let part: string | undefined;
+		if (child instanceof SVGElement) {
+			if (child.querySelector('title, text')) return;
+			part = '';
+		} else if (child instanceof HTMLImageElement) part = child.alt;
+		else part = contentName(child);
+		if (part === undefined) return;
+		name += getComputedStyle(child).display === 'inline' && child.localName !== 'br' ? part : ` ${part} `;
+	}
+	return name;
+}
+
+/** Nothing when it is not sure */
+function plainText(el: Element): string | undefined {
+	const name = contentName(el);
+	if (name === undefined) return;
+	// The title is the name of a button that has only an icon
+	return clean(name) || clean(el.getAttribute('title'));
+}
+
+/** The text of the elements that aria-labelledby names, often a tooltip that is not seen yet */
+function referredName(ids: string): string | undefined {
+	const parts: string[] = [];
+	for (const id of ids.split(/\s+/).filter(Boolean)) {
+		const other = document.getElementById(id);
+		if (!other) continue;
+		const text = clean(other.getAttribute('aria-label')) || (isVisible(other) ? contentName(other) : other.childElementCount ? undefined : other.textContent!);
+		if (text === undefined) return;
+		parts.push(text);
+	}
+	return clean(parts.join(' ')) || undefined;
 }
 
 function labelText(el: Element): string {
@@ -37,8 +80,10 @@ function labelText(el: Element): string {
 	return text.length <= 80 ? text : '';
 }
 
-function nameOf(el: Element): string {
-	if (el.hasAttribute('aria-labelledby')) return '';
+/** The accessible name. Undefined when Playwright could compute a different one */
+function nameOf(el: Element): string | undefined {
+	const ids = clean(el.getAttribute('aria-labelledby'));
+	if (ids) return referredName(ids);
 	const aria = clean(el.getAttribute('aria-label'));
 	if (aria) return aria;
 	if (el instanceof HTMLInputElement && ['submit', 'button', 'reset'].includes(el.type)) return clean(el.value);
@@ -55,6 +100,11 @@ const ROLE_SELECTOR: Record<string, string> = {
 	combobox: 'select, input, [role]',
 	listbox: 'select, [role]',
 };
+
+/** A quick look, as the name of every link of a large page takes long */
+const couldBe = (el: Element, name: string) =>
+	!(el instanceof HTMLButtonElement || el instanceof HTMLAnchorElement) || el.hasAttribute('aria-label') || el.hasAttribute('aria-labelledby') || !!el.querySelector('img') ||
+	`${el.textContent} ${el.title}`.includes(name.split(' ')[0]);
 
 function isVisible(el: Element): boolean {
 	return el.checkVisibility({ visibilityProperty: true });
@@ -93,11 +143,16 @@ export function locate(el: Element): Locator {
 	}
 	const role = roleOf(el);
 	const name = nameOf(el);
-	if (role && name && !(el instanceof HTMLInputElement && el.type === 'password')) {
-		const matches = [...document.querySelectorAll(ROLE_SELECTOR[role] ?? 'input, [role]')].filter(
-			other => roleOf(other) === role && nameOf(other) === name && isVisible(other)
-		);
-		const found = place({ by: 'role', role, value: name }, el, matches);
+	if (role && name && name.length <= 80 && !(el instanceof HTMLInputElement && el.type === 'password')) {
+		let sure = true;
+		const matches = [...document.querySelectorAll(ROLE_SELECTOR[role] ?? 'input, [role]')].filter(other => {
+			if (roleOf(other) !== role || !couldBe(other, name) || !isVisible(other)) return false;
+			const its = nameOf(other);
+			// It could have the same name, and then the position would be wrong
+			if (its === undefined && clean(other.textContent).includes(name)) sure = false;
+			return its === name;
+		});
+		const found = sure && place({ by: 'role', role, value: name }, el, matches);
 		if (found) return found;
 	}
 	const isField = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;

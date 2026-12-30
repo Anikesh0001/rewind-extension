@@ -10,7 +10,8 @@ export type Locator = {
 
 export type Step =
 	| { kind: 'load'; t: number; url: string; how: 'navigate' | 'reload' | 'back_forward' | 'already-open' }
-	| { kind: 'click' | 'check' | 'uncheck' | 'enter'; t: number; target: Locator }
+	| { kind: 'click'; t: number; target: Locator; at?: { x: number; y: number } }
+	| { kind: 'check' | 'uncheck' | 'enter'; t: number; target: Locator }
 	| { kind: 'fill'; t: number; target: Locator; value: string; secret?: string }
 	| { kind: 'select'; t: number; target: Locator; values: string[] };
 

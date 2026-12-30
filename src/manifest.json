@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Rewind: bug to failing test",
   "short_name": "Rewind",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Hold a key and the page runs backwards. Let go on a bug to get a Playwright test that fails because of it. All on your computer.",
   "minimum_chrome_version": "130",
   "permissions": ["scripting", "activeTab"],

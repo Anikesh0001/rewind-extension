@@ -1,6 +1,7 @@
 /* Records one page: its DOM with rrweb, what the user does, and what page.ts sees */
 import { record } from '@rrweb/record';
 import { locate } from './lib/locator.ts';
+import { redactEvent } from './lib/redact-dom.ts';
 import { isSecretName, redactBody, redactText, redactUrl } from './lib/redact.ts';
 import { createOverlay } from './overlay.ts';
 import { SNAPSHOT_EVERY_MS } from './lib/trim.ts';
@@ -48,6 +49,16 @@ function createRecorder(): Recorder {
 	const overlay = createOverlay(flush);
 	let enterAt = 0;
 
+	/** Where in the element the click was, as the middle of a large one can be another thing */
+	function placeIn(el: Element, e: MouseEvent) {
+		// A click by the keyboard has no place
+		if (e.detail === 0) return;
+		const box = el.getBoundingClientRect();
+		const x = Math.round(e.clientX - box.left - el.clientLeft);
+		const y = Math.round(e.clientY - box.top - el.clientTop);
+		return x >= 0 && y >= 0 && x <= box.width && y <= box.height ? { x, y } : undefined;
+	}
+
 	function onClick(e: MouseEvent) {
 		if (!e.isTrusted) return;
 		// Enter in a form also clicks its submit button, and a label clicks its field
@@ -62,7 +73,8 @@ function createRecorder(): Recorder {
 			hit;
 		if (target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement) return;
 		if (target instanceof HTMLInputElement && !['submit', 'button', 'reset', 'image'].includes(target.type)) return;
-		step({ kind: 'click', t: Date.now(), target: locate(target) });
+		const found = locate(target);
+		step({ kind: 'click', t: Date.now(), target: found, ...(found.by === 'css' && { at: placeIn(target, e) }) });
 	}
 
 	function onInput(e: Event) {
@@ -142,6 +154,7 @@ function createRecorder(): Recorder {
 			overlay.listen();
 			const stopDom = record({
 				emit(event) {
+					redactEvent(event, id => record.mirror.getNode(id));
 					if (event.type === 4) event.data.href = redactUrl(event.data.href);
 					add({ type: 'dom', t: event.timestamp, data: event });
 				},

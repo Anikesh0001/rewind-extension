@@ -1,6 +1,6 @@
 {
   "name": "rewind-extension",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Chrome extension that turns the last two minutes of a tab into a replay and a failing Playwright test",
   "license": "MIT",

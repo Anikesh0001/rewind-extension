@@ -86,8 +86,8 @@ Rewind is off everywhere until you turn it on for a site, and asks Chrome for ac
 | | |
 |---|---|
 | Never stored | request headers, cookies and request bodies; values of password, card, one-time code and hidden fields |
-| Redacted | tokens in addresses, and values in JSON responses and console output whose name looks secret, such as `token` or `apiKey` |
-| **Stored** | **everything else on the page: its text, what you type in other fields, and JSON responses** |
+| Redacted | tokens in addresses, also in the links of the page; and values in the page's HTML, JSON responses and console output whose name looks secret, such as `token`, `nonce` or `apiKey` |
+| **Stored** | **everything else: the text of the page, what you type in other fields, and JSON responses, which can hold things you do not see, such as your email address** |
 
 The [privacy policy](PRIVACY.md) says the same in full.
 

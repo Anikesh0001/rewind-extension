@@ -17,13 +17,13 @@ On a site you turned on:
 - the errors and messages in the page's console
 - the address, method, status and duration of the page's `fetch` and XHR requests, and the responses that are JSON
 
-A page can show personal information, such as a name, a message or a payment. If it is on the page, it is in the recording.
+A page can show personal information, such as a name, a message or a payment. If it is on the page, it is in the recording. JSON responses can also hold things you do not see, such as the email address of your account.
 
 ## What it leaves out
 
 - values of password, card, one-time code and hidden fields
 - cookies, request headers and request bodies
-- tokens it recognises in addresses, and values in JSON responses and console messages whose name looks secret, such as `token` or `apiKey`
+- tokens it recognises in addresses, also in the links of the page, and values in the page's HTML, JSON responses and console messages whose name looks secret, such as `token` or `apiKey`
 
 This goes by names and patterns, so it can miss a secret.
 
