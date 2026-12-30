@@ -5,8 +5,9 @@ import { format } from '../../src/lib/format.ts';
 import { generateTest, locatorCode } from '../../src/lib/playwright.ts';
 import { REDACTED, isSecretName, redactBody, redactText, redactUrl } from '../../src/lib/redact.ts';
 import { bugReport } from '../../src/lib/report.ts';
+import { createWarp, findSparks, mouseToUnit } from '../../src/lib/scrub.ts';
 import { mergeSteps } from '../../src/lib/steps.ts';
-import { KEEP_MS, buildRecording } from '../../src/lib/trim.ts';
+import { KEEP_MS, buildRecording, cutAt } from '../../src/lib/trim.ts';
 import type { Entry, Locator, NetEntry, Recording, Step } from '../../src/lib/types.ts';
 
 const button: Locator = { by: 'role', role: 'button', value: 'Pay' };
@@ -145,4 +146,41 @@ test('keeps two minutes, from a snapshot on', () => {
 	assert.deepEqual(rec.logs.map(l => l.text), ['kept', 'new']);
 	assert.deepEqual(rec.viewport, { width: 5, height: 6 });
 	assert.equal(buildRecording([log(1, 'x')], info), undefined);
+});
+
+test('the timeline squeezes pauses', () => {
+	const warp = createWarp([100, 200, 60_200, 60_300], 0, 60_400);
+	assert.equal(warp.toTime(0), 0);
+	assert.equal(warp.toTime(1), 60_400);
+	// A minute of nothing takes most of a second, and not most of the timeline
+	assert.ok(warp.toUnit(200) > 0.1 && warp.toUnit(60_200) < 0.9);
+	for (const t of [50, 150, 30_000, 60_250]) assert.ok(Math.abs(warp.toTime(warp.toUnit(t)) - t) < 0.01, String(t));
+	const still = createWarp([], 5, 5);
+	assert.equal(still.toTime(0.5), 5);
+	assert.equal(still.toUnit(5), 0);
+});
+
+test('the mouse goes back in time towards the side with more room', () => {
+	assert.equal(mouseToUnit(800, 800, 1000), 1);
+	assert.equal(mouseToUnit(24, 800, 1000), 0);
+	assert.equal(mouseToUnit(900, 800, 1000), 1);
+	assert.equal(mouseToUnit(100, 100, 1000), 1);
+	assert.equal(mouseToUnit(976, 100, 1000), 0);
+});
+
+test('a spark for each problem, and a test for the one that is chosen', () => {
+	const rec = recording({
+		end: 9000,
+		dom: [0, 1, 2000, 8000].map(timestamp => ({ type: 3, timestamp, data: {} })) as never,
+		steps: [{ kind: 'load', t: 0, url: 'https://shop.test/', how: 'navigate' }, { kind: 'click', t: 1000, target: button }, { kind: 'fill', t: 7000, target: field, value: 'late' }],
+		logs: [{ t: 1000, level: 'exception', text: 'first' }, { t: 1100, level: 'exception', text: 'echo' }, { t: 6000, level: 'exception', text: 'second' }, { t: 6500, level: 'error', text: 'only logged' }],
+		net: [net({ t: 2900, ms: 100, status: 503 }), net({ t: 8000 })],
+	});
+	assert.deepEqual(findSparks(rec).map(s => [s.t, s.text]), [[1000, 'first'], [3000, '503 GET https://shop.test/api'], [6000, 'second']]);
+	const second = cutAt(rec, 6000);
+	assert.match(generateTest(second, { mockApi: true }), /test\('second'/);
+	assert.ok(!generateTest(second, { mockApi: true }).includes('late'));
+	assert.match(generateTest(cutAt(rec, 3000), { mockApi: true }), /test\('GET \/api gives 503'/);
+	assert.match(generateTest(rec, { mockApi: true }), /test\('first'/);
+	assert.equal(cutAt(rec, 1000).dom.length, 2);
 });

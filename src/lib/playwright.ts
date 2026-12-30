@@ -24,9 +24,13 @@ export function locatorCode(l: Locator): string {
 
 /** What went wrong, which is what the test checks */
 export function findProblem(rec: Recording): { kind: 'exception' | 'server' | 'none'; title: string } {
-	const exception = rec.logs.find(l => l.level === 'exception');
+	const { at } = rec;
+	const exceptions = rec.logs.filter(l => l.level === 'exception');
+	const failures = rec.net.filter(n => n.status >= 500);
+	const chosen = at !== undefined && failures.find(n => n.t + n.ms === at);
+	const exception = exceptions.find(l => l.t === at) ?? (chosen ? undefined : exceptions[0]);
 	if (exception) return { kind: 'exception', title: oneLine(exception.text) };
-	const failed = rec.net.find(n => n.status >= 500);
+	const failed = chosen || failures[0];
 	if (failed) return { kind: 'server', title: `${failed.method} ${path(failed.url)} gives ${failed.status}` };
 	return { kind: 'none', title: rec.title || rec.url };
 }

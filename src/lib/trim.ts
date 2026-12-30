@@ -59,3 +59,21 @@ export function buildRecording(
 		net: kept.flatMap(e => (e.type === 'net' ? [e.data] : [])),
 	};
 }
+
+/** What the failing page does right after the problem belongs to it */
+const AFTER_MS = 250;
+
+/** The recording up to a problem, which is then what the test is about */
+export function cutAt(rec: Recording, at: number): Recording {
+	const until = at + AFTER_MS;
+	const dom = rec.dom.filter((e, i) => i < 2 || e.timestamp <= until);
+	return {
+		...rec,
+		at,
+		end: Math.min(rec.end, until),
+		dom,
+		steps: rec.steps.filter(s => s.t <= at),
+		logs: rec.logs.filter(l => l.t <= until),
+		net: rec.net.filter(n => n.t + n.ms <= until),
+	};
+}

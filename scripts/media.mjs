@@ -1,4 +1,4 @@
-// npm run media: the demo GIF and the store images, made from the real extension and real test runs.
+// npm run media: the demo GIFs and the store images, made from the real extension and real test runs.
 // Uses the Mug Shop on port 4180, so `npm run demo` can stay open.
 import { execFile } from 'node:child_process';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -193,6 +193,114 @@ await sharp(frames.map(f => f.png), { join: { animated: true } })
 	.gif({ delay: frames.map(f => f.ms), loop: 0, effort: 10, colours: 128, dither: 0 })
 	.toFile(path.join(root, 'docs/demo.gif'));
 
+// ---- Time Scrub, as it runs ----
+demo = await startDemo({ port: PORT });
+const wait = ms => new Promise(done => setTimeout(done, ms));
+/** A page of its own, used as a person would, so that the mouse leaves a trail */
+async function breakAgain(size) {
+	const page = await context.newPage();
+	await page.setViewportSize(size);
+	await page.goto(demo.url);
+	await page.getByRole('button', { name: 'Add Tea bowl' }).waitFor();
+	let hand = { x: 120, y: 60 };
+	const glide = async (x, y, ms) => {
+		const from = hand;
+		const began = performance.now();
+		for (let k = 0; k < 1; ) {
+			k = Math.min(1, (performance.now() - began) / ms);
+			const ease = k * k * (3 - 2 * k);
+			// A hand does not move in a straight line
+			const bend = Math.sin(k * Math.PI) * Math.min(60, Math.abs(x - from.x) / 5);
+			hand = { x: from.x + (x - from.x) * ease, y: from.y + (y - from.y) * ease - bend };
+			await page.mouse.move(hand.x, hand.y);
+			await wait(12);
+		}
+	};
+	const press = async locator => {
+		const { x, y } = await middle(locator);
+		await glide(x, y, 480);
+		await page.mouse.down();
+		await page.mouse.up();
+		await wait(160);
+	};
+	await press(page.getByRole('button', { name: 'Add Tea bowl' }));
+	await press(page.getByRole('button', { name: 'Add Travel cup' }));
+	await press(page.getByRole('button', { name: 'Add Morning mug' }));
+	await press(page.getByLabel('Coupon'));
+	for (const letter of 'SUMMER') {
+		await page.keyboard.press(letter);
+		await wait(130);
+	}
+	await press(page.getByRole('button', { name: 'Apply coupon' }));
+	await wait(700);
+	return { page, glide };
+}
+const holdKeys = async page => {
+	await page.keyboard.down('Alt');
+	await page.keyboard.down('KeyT');
+};
+const letKeysGo = async page => {
+	await page.keyboard.up('KeyT');
+	await page.keyboard.up('Alt');
+};
+
+const { page: actor, glide } = await breakAgain({ width: GIF.width, height: GIF.height });
+const film = [];
+let filming = '';
+const cdp = await context.newCDPSession(actor);
+cdp.on('Page.screencastFrame', ({ data, sessionId }) => {
+	film.push({ at: performance.now(), caption: filming, png: Buffer.from(data, 'base64') });
+	void cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
+});
+filming = 'The coupon button is broken. What happened?';
+await cdp.send('Page.startScreencast', { format: 'png' });
+await glide(940, 330, 500);
+await wait(700);
+filming = 'Hold <b>Alt+T</b> and move the mouse. The page runs backwards.';
+await holdKeys(actor);
+await wait(700);
+await glide(90, 330, 5200);
+await wait(250);
+filming = 'Stop on the <span class="bad">red spark</span>: that is the bug.';
+await actor.keyboard.press('ArrowRight');
+await wait(1700);
+filming = 'Let go, and its <b>failing test</b> flies out.';
+const opened = context.waitForEvent('page');
+await letKeysGo(actor);
+const caught = await opened;
+await cdp.detach();
+await caught.waitForSelector('#code');
+await caught.setViewportSize({ width: GIF.width, height: GIF.height });
+await wait(400);
+film.push({ at: film.at(-1).at + 700, caption: filming, png: await caught.screenshot() });
+// Fourteen pictures a second are enough
+for (let i = 1; i < film.length - 1; ) film[i].at - film[i - 1].at < 70 ? film.splice(i, 1) : i++;
+
+const { page: poser, glide: pose } = await breakAgain(WIDE);
+await pose(1200, 330, 300);
+await holdKeys(poser);
+await wait(600);
+await poser.keyboard.press('ArrowLeft');
+await wait(260);
+const scrubbed = await poser.screenshot();
+await poser.keyboard.press('Escape');
+await letKeysGo(poser);
+await demo.close();
+
+const strips = new Map();
+for (const { caption } of film) {
+	if (!strips.has(caption)) strips.set(caption, await draw({ width: GIF.width, height: GIF.bar }, `<div style="height:100%;display:flex;align-items:center;padding:0 22px;font-size:21px;font-weight:600"><span>${caption}</span></div>`));
+}
+const reel = await Promise.all(
+	film.map(async ({ caption, png }) => {
+		const whole = await sharp(await sharp(png).resize(GIF.width, GIF.height).png().toBuffer()).extend({ top: GIF.bar }).composite([{ input: strips.get(caption), top: 0, left: 0 }]).png().toBuffer();
+		return sharp(whole).resize(780).png().toBuffer();
+	})
+);
+await sharp(reel, { join: { animated: true } })
+	.gif({ delay: film.map((f, i) => (film[i + 1] ? Math.max(20, Math.round(film[i + 1].at - f.at)) : 2600)), loop: 0, effort: 7, colours: 96, dither: 0.3, interFrameMaxError: 8 })
+	.toFile(path.join(root, 'docs/time-scrub.gif'));
+
 // ---- Store images ----
 async function screenshot(name, title, below, picture, extra = '') {
 	const png = await draw(
@@ -207,10 +315,9 @@ async function screenshot(name, title, below, picture, extra = '') {
 await viewer.setViewportSize(WIDE);
 await viewer.waitForTimeout(400);
 await viewer.evaluate(y => (document.querySelector('#panel0').scrollTop = y), await showSteps());
-await screenshot('1-test', 'The bug already happened. Get the failing test.', 'A replay of the last two minutes, and a Playwright test that fails because of the bug.', await viewer.screenshot());
-await screenshot('2-red-green', 'Fails on the bug. Passes on the fix.', 'The recorded API responses are in the test, so it can run without your backend.', null, terminal(red + green, '32px 40px', 21));
-await viewer.getByRole('tab', { name: /Steps/ }).click();
-await screenshot('3-steps', 'Every step, error and request.', 'Click one to see the page as it was at that moment.', await viewer.screenshot());
+await screenshot('1-time-scrub', 'Hold Alt+T. The page runs backwards.', 'Move the mouse to go back in time. Let go on a red spark to get the failing test of that bug.', scrubbed);
+await screenshot('2-test', 'The bug already happened. Get the failing test.', 'A replay of the last two minutes, and a Playwright test that fails because of the bug.', await viewer.screenshot());
+await screenshot('3-red-green', 'Fails on the bug. Passes on the fix.', 'The recorded API responses are in the test, so it can run without your backend.', null, terminal(red + green, '32px 40px', 21));
 await shop.setViewportSize(WIDE);
 await shop.evaluate(() => (document.body.style.margin = '6px auto'));
 now = await shop.screenshot();
@@ -243,5 +350,7 @@ await promo('promo-marquee-1400x560', 1400, 560, 190);
 
 await context.close();
 await studio.context().browser().close();
-const { size } = await sharp(await readFile(path.join(root, 'docs/demo.gif')), { animated: true }).metadata();
-console.log(`docs/demo.gif: ${frames.length} frames, ${(frames.reduce((s, f) => s + f.ms, 0) / 1000).toFixed(1)} s, ${(size / 1024).toFixed(0)} KB`);
+for (const name of ['demo', 'time-scrub']) {
+	const { size, pages, delay } = await sharp(await readFile(path.join(root, `docs/${name}.gif`)), { animated: true }).metadata();
+	console.log(`docs/${name}.gif: ${pages} frames, ${(delay.reduce((a, b) => a + b, 0) / 1000).toFixed(1)} s, ${(size / 1024).toFixed(0)} KB`);
+}

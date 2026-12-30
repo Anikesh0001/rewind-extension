@@ -29,7 +29,7 @@ This goes by names and patterns, so it can miss a secret.
 
 ## What it is used for
 
-Only to show you the replay, and to write the test and the bug report. Rewind does not sell or share it, or use it for anything else.
+Only to show you the past of the page and the replay, and to write the test and the bug report. Rewind does not sell or share it, or use it for anything else.
 
 ## Where it is, and for how long
 

@@ -3,6 +3,7 @@ import { listSaved, removeSaved } from './lib/db.ts';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const status = $('status');
 const saveButton = $<HTMLButtonElement>('save');
+const scrubButton = $<HTMLButtonElement>('scrub');
 const toggle = $<HTMLButtonElement>('toggle');
 
 async function ask<T>(message: object): Promise<T> {
@@ -47,11 +48,17 @@ async function show() {
 	// What is kept, before the click that allows it
 	$('about').hidden = on;
 	saveButton.hidden = !on;
+	scrubButton.hidden = !on;
+	$('tip').hidden = !on;
 	toggle.hidden = false;
 	toggle.className = on ? '' : 'primary';
 	toggle.textContent = on ? 'Turn off on this site' : 'Turn on for this site';
 	act(saveButton, async () => {
 		await ask({ type: 'save', tabId: tab.id });
+	});
+	act(scrubButton, async () => {
+		await ask({ type: 'scrub', tabId: tab.id });
+		window.close();
 	});
 	act(toggle, async () => {
 		if (on) {

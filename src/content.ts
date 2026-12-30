@@ -2,6 +2,7 @@
 import { record } from '@rrweb/record';
 import { locate } from './lib/locator.ts';
 import { isSecretName, redactBody, redactText, redactUrl } from './lib/redact.ts';
+import { createOverlay } from './overlay.ts';
 import { SNAPSHOT_EVERY_MS } from './lib/trim.ts';
 import type { Entry, LogEntry, NetEntry, Step } from './lib/types.ts';
 
@@ -44,6 +45,7 @@ function createRecorder(): Recorder {
 		void flush();
 	}
 
+	const overlay = createOverlay(flush);
 	let enterAt = 0;
 
 	function onClick(e: MouseEvent) {
@@ -137,6 +139,7 @@ function createRecorder(): Recorder {
 			const how = late ? 'already-open' : nav?.type === 'reload' || nav?.type === 'back_forward' ? nav.type : 'navigate';
 			step({ kind: 'load', t: Date.now(), url: redactUrl(location.href), how });
 
+			overlay.listen();
 			const stopDom = record({
 				emit(event) {
 					if (event.type === 4) event.data.href = redactUrl(event.data.href);
@@ -149,7 +152,7 @@ function createRecorder(): Recorder {
 				maskInputFn: (text, el) => (el && secretOf(el) ? '•'.repeat(Math.min(text.length, 8)) : text),
 				// Hidden fields hold form tokens, and there is nothing of them to see
 				blockSelector: 'input[type=hidden]',
-				sampling: { mousemove: 100, scroll: 150, input: 'last' },
+				sampling: { mousemove: 50, scroll: 150 },
 			});
 
 			const listeners: [EventTarget, string, (e: never) => void][] = [
@@ -163,6 +166,7 @@ function createRecorder(): Recorder {
 			for (const [on, name, fn] of listeners) on.addEventListener(name, fn as EventListener, true);
 			const timer = setInterval(flush, SEND_EVERY_MS);
 			stopping = [
+				() => overlay.stop(),
 				() => stopDom?.(),
 				() => clearInterval(timer),
 				...listeners.map(([on, name, fn]) => () => on.removeEventListener(name, fn as EventListener, true)),
@@ -179,6 +183,10 @@ function createRecorder(): Recorder {
 		if (message?.type === 'flush') {
 			void flush().then(() => reply({ title: document.title, url: redactUrl(location.href), userAgent: navigator.userAgent }));
 			return true;
+		}
+		if (message?.type === 'scrub' && stopping) {
+			overlay.start(true);
+			reply(true);
 		}
 		if (message?.type === 'stop') recorder.stop();
 	});

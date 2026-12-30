@@ -46,6 +46,8 @@ export type Recording = {
 	viewport: { width: number; height: number };
 	start: number;
 	end: number;
+	/** The problem that was chosen, when there can be more than one */
+	at?: number;
 	dom: eventWithTime[];
 	steps: Step[];
 	logs: LogEntry[];

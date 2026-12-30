@@ -9,16 +9,21 @@ What to put in each field of the [developer dashboard](https://chrome.google.com
 The name and the summary come from the manifest:
 
 - **Name:** Rewind: bug to failing test
-- **Summary:** A bug just happened? Get a replay of the last two minutes and a Playwright test that fails because of it. All on your computer.
+- **Summary:** Hold a key and the page runs backwards. Let go on a bug to get a Playwright test that fails because of it. All on your computer.
 
 ## Store listing
 
 **Description**
 
 ```text
-Rewind keeps the last two minutes of a tab. When something breaks, save them and get a Playwright test that fails because of the bug.
+Hold a key, and the page you are on runs backwards. Let go on the bug, and get a Playwright test that fails because of it.
+
+Rewind keeps the last two minutes of a tab on the sites you choose.
 
 No need to remember what you clicked or to reproduce it. The bug already happened, and Rewind has it.
+
+TIME SCRUB
+Hold Alt+T and move the mouse. Typed text untypes itself, closed things open again, and your old mouse leaves a trail of light. Each error is a red spark on the timeline. Stop on one and let go: its failing test flies out. It shows the past and changes nothing on the page or the server.
 
 WHAT YOU GET
 • A Playwright test with your steps. It fails while the bug is there and passes when it is fixed. The recorded API responses are in it, so it can run without your backend.
@@ -29,7 +34,7 @@ WHAT YOU GET
 HOW IT WORKS
 1. Open your site, click Rewind and choose "Turn on for this site". Reload the page to record it from the start.
 2. Use the site as usual.
-3. When something breaks, press Alt+Shift+R, or click Rewind and "Save the last 2 minutes".
+3. When something breaks, hold Alt+T and go back to it. Or press Alt+Shift+R to save the last 2 minutes.
 4. Copy the test, or share the replay.
 
 PRIVATE
@@ -82,6 +87,12 @@ When the user opens the popup, Rewind reads the address of the current tab to sh
 They are optional, and none is granted at installation. The user decides which site to record, for example their own app on any domain or localhost, so the list cannot be known in advance. When the user clicks "Turn on for this site", Rewind asks Chrome for that one host only. The access is given back when the user turns the site off. It is used to record the page, its console and its fetch/XHR responses for the replay and the test. Everything is stored locally.
 ```
 
+**If you are asked about `web_accessible_resources`**
+
+```text
+scrub.html is the frame that shows the past of the page over the page. It is only opened by our content script on sites the user turned on. use_dynamic_url is on, so sites cannot use it to detect the extension.
+```
+
 **Remote code:** No, I am not using remote code.
 
 **Data usage.** Data that only stays on the computer has to be declared too. Tick:
@@ -108,5 +119,6 @@ No account is needed. Rewind works on any http(s) site.
 1. Open any website, click the Rewind icon, click "Turn on for this site", and allow access.
 2. Reload the page and click a few things.
 3. Click the Rewind icon and "Save the last 2 minutes". A new tab opens with the replay and the generated test.
+4. Go back to the website, hold Alt+T and move the mouse left to see the page run backwards. Release to return.
 To see it catch a bug, use the demo shop in the source code: clone https://github.com/Anikesh0001/rewind-extension, run "npm install" and "npm run demo", and open http://localhost:4173. Add a mug, type the coupon SUMMER and click "Apply coupon".
 ```

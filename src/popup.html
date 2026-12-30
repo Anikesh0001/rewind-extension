@@ -8,8 +8,10 @@
 	body { width: 320px; padding: 16px; }
 	h1 { font-size: 16px; margin: 0; }
 	p { margin: 6px 0 12px; color: var(--dim); overflow-wrap: anywhere; }
-	#save, #toggle { width: 100%; margin-top: 8px; padding: 9px; }
+	#save, #scrub, #toggle { width: 100%; margin-top: 8px; padding: 9px; }
 	#error { color: var(--bad); }
+	#tip { margin: 12px 0 0; }
+	kbd { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; }
 	#about b { color: var(--text); }
 	#about ul { margin: 0 0 12px; padding-left: 18px; }
 	#about a { color: var(--accent); }
@@ -34,7 +36,9 @@
 		<a href="https://github.com/Anikesh0001/rewind-extension/blob/main/PRIVACY.md" target="_blank">Privacy policy</a></p>
 	</div>
 	<button id="save" class="primary" hidden>Save the last 2 minutes</button>
+	<button id="scrub" hidden>Go back in time on the page</button>
 	<button id="toggle" hidden></button>
+	<p id="tip" hidden>On the page, hold <kbd>Alt</kbd>+<kbd>T</kbd> and move the mouse to go back in time.</p>
 	<p id="error" role="alert" hidden></p>
 	<section id="recent" hidden><h2>Saved</h2><ul></ul></section>
 	<script src="popup.js"></script>

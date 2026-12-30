@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { build } from 'esbuild';
 import { type BrowserContext, type Page, chromium, expect, test as base } from '@playwright/test';
 import { startDemo } from '../../demo/server.mjs';
 
@@ -196,4 +197,115 @@ test('the exported file replays on its own', async ({ context, id, demo }, info)
 	await expect(alone.getByRole('button', { name: /Type "SUMMER"/ })).toBeVisible();
 	await expect(alone.getByRole('button', { name: 'Export replay' })).toHaveCount(0);
 	expect(errors).toEqual([]);
+});
+
+/** Holds the keys of Time Scrub, and gives the frame with the past */
+async function goBack(page: Page) {
+	await page.mouse.move(1100, 300);
+	await page.keyboard.down('Alt');
+	await page.keyboard.down('KeyT');
+	await expect.poll(() => page.frames().some(f => f.url().endsWith('/scrub.html'))).toBe(true);
+	const frame = page.frames().find(f => f.url().endsWith('/scrub.html'))!;
+	await expect(frame.locator('#when')).toHaveText('now');
+	return { frame, then: frame.frameLocator('.seen iframe') };
+}
+async function letGo(page: Page) {
+	await page.keyboard.up('KeyT');
+	await page.keyboard.up('Alt');
+}
+const overlay = (page: Page) => page.locator('html > .rr-block');
+
+test('time scrub: the page runs backwards, and a spark becomes a test', async ({ context, id, demo }) => {
+	const page = await context.newPage();
+	await page.goto(demo.url);
+	await turnOn(context, id, page);
+	await page.bringToFront();
+	await page.reload();
+	await breakTheShop(page);
+	await page.getByLabel('Coupon').focus();
+
+	const { frame, then } = await goBack(page);
+	await expect(then.getByLabel('Coupon')).toHaveValue('SUMMER');
+	await expect(then.getByLabel('Member password')).toHaveValue('•'.repeat(8));
+	await page.mouse.move(24, 300, { steps: 10 });
+	await expect(then.getByLabel('Coupon')).toHaveValue('');
+	await expect(then.getByTestId('total')).toHaveText('$0.00');
+	// The page itself did not change, and did not get the keys
+	await expect(page.getByTestId('total')).toHaveText('$18.00');
+	await expect(page.getByLabel('Coupon')).toHaveValue('SUMMER');
+
+	// Letting go where nothing broke goes back to now
+	await letGo(page);
+	await expect(overlay(page)).toHaveCount(0);
+	expect(context.pages().some(p => p.url().includes('viewer.html'))).toBe(false);
+	await page.getByRole('button', { name: 'Add Tea bowl' }).click();
+	await expect(page.getByTestId('total')).toHaveText('$36.00');
+
+	const again = await goBack(page);
+	await page.keyboard.press('ArrowLeft');
+	await expect(again.frame.locator('#step')).toHaveText(/Cannot read properties of null/);
+	const opens = context.waitForEvent('page');
+	await letGo(page);
+	const viewer = await opens;
+	await expect(viewer.getByRole('heading', { name: /Cannot read properties of null/ })).toBeVisible();
+	const code = (await viewer.locator('#code').textContent())!;
+	expect(code.match(/Add Tea bowl/g), 'the click after the problem is not in the test').toHaveLength(1);
+	expect(JSON.stringify(await stored(viewer))).not.toContain('scrub.html');
+	await page.bringToFront();
+	await expect(overlay(page)).toHaveCount(0);
+});
+
+test('time scrub on a page with strict rules and an open dialog', async ({ context, id, demo }) => {
+	const url = demo.url + 'strict';
+	await context.route(url, route =>
+		route.fulfill({
+			contentType: 'text/html',
+			headers: { 'content-security-policy': `default-src 'none'; style-src 'sha256-none'`, 'cross-origin-opener-policy': 'same-origin' },
+			body: '<!doctype html><title>Strict</title><h1>Strict</h1><dialog><input aria-label="Name"></dialog>',
+		})
+	);
+	const page = await context.newPage();
+	await page.goto(url);
+	const popup = await turnOn(context, id, page);
+	await page.bringToFront();
+	await page.reload();
+	await page.waitForTimeout(300);
+	await page.evaluate(() => document.querySelector('dialog')!.showModal());
+	await page.getByLabel('Name').pressSequentially('Ana', { delay: 60 });
+	const { then } = await goBack(page);
+	await expect(then.getByLabel('Name')).toHaveValue('Ana');
+	await page.mouse.move(24, 300, { steps: 10 });
+	await expect(then.getByLabel('Name')).toBeHidden();
+	await page.keyboard.press('Escape');
+	await expect(overlay(page)).toHaveCount(0);
+	await letGo(page);
+	// Escape was for Rewind, and not for the dialog
+	await expect(page.getByLabel('Name')).toHaveValue('Ana');
+	await expect(page.getByLabel('Name')).toBeVisible();
+
+	// From the popup it stays open without a key, until a click
+	await popup.getByRole('button', { name: 'Go back in time' }).click();
+	await page.bringToFront();
+	await expect(overlay(page)).toHaveCount(1);
+	await page.waitForTimeout(500);
+	await page.mouse.click(700, 300);
+	await expect(overlay(page)).toHaveCount(0);
+});
+
+test('a site cannot tell that Rewind is installed', async ({ context, id, demo }) => {
+	const page = await context.newPage();
+	await page.goto(demo.url);
+	const found = await page.evaluate(url => fetch(url).then(() => true, () => false), `chrome-extension://${id}/scrub.html`);
+	expect(found).toBe(false);
+});
+
+test('the past is the same as a page that is built from nothing', async ({ page }) => {
+	const { outputFiles } = await build({ entryPoints: [path.join(root, 'tests/e2e/past.page.ts')], bundle: true, write: false, format: 'iife', target: 'chrome130' });
+	await page.goto('about:blank');
+	await page.addScriptTag({ content: outputFiles[0].text });
+	for (const seed of [1, 2, 3, 4]) {
+		const result = await page.evaluate(n => (window as any).compare(n, 350), seed);
+		expect(result.snapshots, 'more than one part').toBeGreaterThan(1);
+		expect(result.wrong, `seed ${seed}, ${result.events} events`).toEqual([]);
+	}
 });
