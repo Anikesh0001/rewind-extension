@@ -12,7 +12,7 @@ Rewind is a Chrome extension that keeps the last two minutes of a tab. When some
 
 No account and no server: everything stays on your computer.
 
-![A replay of a broken shop beside the generated test](docs/viewer.png)
+![A coupon button breaks, Rewind saves the last two minutes and writes a test, which fails on the bug and passes on the fix](docs/demo.gif)
 
 ## Try it
 
@@ -65,6 +65,8 @@ Rewind is off everywhere until you turn it on for a site, and asks Chrome for ac
 | Redacted | tokens in addresses, and values in JSON responses and console output whose name looks secret, such as `token` or `apiKey` |
 | **Stored** | **everything else on the page: its text, what you type in other fields, and JSON responses** |
 
+The [privacy policy](PRIVACY.md) says the same in full.
+
 Redaction goes by names and patterns, so it can miss a secret. Look at a recording before you share it. Unsaved recordings go when the tab closes. The last 20 saved ones stay in the extension until you delete them or remove it.
 
 ## Limits
@@ -94,6 +96,8 @@ npm run test:e2e
 ```
 
 The end-to-end tests load the extension in Chromium, break the Mug Shop, and run the test that Rewind wrote: it has to fail on the broken shop and pass on the fixed one.
+
+`npm run media` makes the GIF above and the [store images](store) again, from the real extension. `npm run package` makes the ZIP for the Chrome Web Store.
 
 ## License
 

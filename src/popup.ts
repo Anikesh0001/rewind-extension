@@ -44,6 +44,8 @@ async function show() {
 	status.textContent = on
 		? `Keeping the last 2 minutes of ${hostname}, only on this computer.`
 		: `Rewind is off on ${hostname}. It records nothing until you turn it on.`;
+	// What is kept, before the click that allows it
+	$('about').hidden = on;
 	saveButton.hidden = !on;
 	toggle.hidden = false;
 	toggle.className = on ? '' : 'primary';

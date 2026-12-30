@@ -13,7 +13,9 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/unit/*.test.ts",
     "test:e2e": "node build.mjs --test && playwright test -c tests/e2e",
-    "demo": "node demo/server.mjs"
+    "demo": "node demo/server.mjs",
+    "media": "node build.mjs --test && node scripts/media.mjs",
+    "package": "node build.mjs && cd dist && rm -f ../rewind-*.zip && zip -qrX ../rewind-$npm_package_version.zip ."
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
@@ -23,6 +25,7 @@
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
     "rrweb-player": "^2.4.2",
+    "sharp": "^0.35.6",
     "typescript": "^7.1.2"
   }
 }

@@ -10,16 +10,29 @@
 	p { margin: 6px 0 12px; color: var(--dim); overflow-wrap: anywhere; }
 	#save, #toggle { width: 100%; margin-top: 8px; padding: 9px; }
 	#error { color: var(--bad); }
-	ul { list-style: none; margin: 8px 0 0; padding: 0; }
-	li { display: flex; gap: 8px; align-items: center; border-top: 1px solid var(--line); padding: 6px 0; }
-	li a { flex: 1; min-width: 0; color: var(--text); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	li button { padding: 0 8px; color: var(--dim); }
+	#about b { color: var(--text); }
+	#about ul { margin: 0 0 12px; padding-left: 18px; }
+	#about a { color: var(--accent); }
+	#recent ul { list-style: none; margin: 8px 0 0; padding: 0; }
+	#recent li { display: flex; gap: 8px; align-items: center; border-top: 1px solid var(--line); padding: 6px 0; }
+	#recent li a { flex: 1; min-width: 0; color: var(--text); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	#recent li button { padding: 0 8px; color: var(--dim); }
 	h2 { font-size: 12px; color: var(--dim); margin: 16px 0 0; }
 </style>
 </head>
 <body>
 	<h1>Rewind</h1>
 	<p id="status" role="status"></p>
+	<div id="about" hidden>
+		<p>When you turn it on, Rewind keeps the last 2 minutes of this site <b>on this computer</b>:</p>
+		<ul>
+			<li>the page and its text, and its address</li>
+			<li>what you click and type</li>
+			<li>the console and the network responses</li>
+		</ul>
+		<p>You use it to replay a bug and to write a test. Passwords and known kinds of tokens are left out. Nothing is sent to anyone.
+		<a href="https://github.com/Anikesh0001/rewind-extension/blob/main/PRIVACY.md" target="_blank">Privacy policy</a></p>
+	</div>
 	<button id="save" class="primary" hidden>Save the last 2 minutes</button>
 	<button id="toggle" hidden></button>
 	<p id="error" role="alert" hidden></p>
